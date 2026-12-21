@@ -6,7 +6,7 @@ all monitors. It shows the controls your AirPods report.
 
 ![Foamy Pods with simulated AirPods Pro 3](preview.png)
 
-## Setup
+## Install
 
 Requires Omarchy 4.6 and the `podsd.service` user service. The Omarchy
 package `pods` provides the service and its own widget. Foamy Pods talks
@@ -17,13 +17,10 @@ Bluetooth configuration.
 1. Install `pods` separately with `omarchy pkg add pods`. Check that
    `pods status` returns a snapshot. The service can make the AirPods the
    default microphone when its input appears.
-2. From this checkout, link the plugin and enable it.
+2. Install Foamy Pods and enable it on the bar.
 
    ```sh
-   omarchy plugin validate .
-   ln -sT "$PWD" "$HOME/.config/omarchy/plugins/foamy.pods"
-   omarchy-shell shell rescanPlugins
-   omarchy plugin enable foamy.pods --section right
+   omarchy plugin add https://github.com/foamrider/foamy-pods.git --enable
    ```
 
 3. To hide the upstream widget, disable `superwhisper.pods` if enabled.
@@ -47,7 +44,31 @@ Bluetooth configuration.
   retry manually. Check the selected setting after a lost connection.
   Foamy Pods never replays a write.
 
-## Checks
+## Remove
+
+```sh
+omarchy plugin remove foamy.pods
+```
+
+After confirmation, Omarchy deletes the copy it installed with
+`omarchy plugin add`. For a linked checkout, it removes only the link.
+The `pods` package, `podsd.service` and Bluetooth pairings stay in place.
+
+If you disabled the original widget, you can restore it with
+`omarchy plugin enable superwhisper.pods`.
+
+## Development
+
+To use a local checkout instead of `omarchy plugin add`, run these commands
+from the repository root.
+
+```sh
+omarchy plugin validate .
+mkdir -p "$HOME/.config/omarchy/plugins"
+ln -sT "$PWD" "$HOME/.config/omarchy/plugins/foamy.pods"
+omarchy-shell shell rescanPlugins
+omarchy plugin enable foamy.pods --section right
+```
 
 Run `tests/validate.sh` with foamy-kit beside this checkout or set
 `FOAMY_KIT`. The offscreen test uses a private runtime directory and fake
