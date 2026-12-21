@@ -317,6 +317,12 @@ Item {
     })
   }
   function restartDaemon() {
+    rejectAudio = true
+    view.audioRequested()
+    until(() => view.message === "Foamy Audio is unavailable.", "missing Audio before daemon restart", dropPeer)
+  }
+  function dropPeer() {
+    rejectAudio = false
     client.connected = false
     until(() => service.failed, "daemon disconnect reported", () => {
       check(!panel.device && service.reconnect.running && service.reconnect.interval === 1000, "daemon disconnect clears state and schedules a retry")
@@ -325,7 +331,7 @@ Item {
     })
   }
   function lateRefusal() {
-    check(!view.message, "a daemon restart clears an old refusal")
+    check(!view.message, "a daemon restart clears old refusal and Audio errors")
     check(service.setOption("ear_detection", "both"), "start change before closing")
     until(() => requests.length === 5, "change pending", () => {
       panel.close()
@@ -337,15 +343,28 @@ Item {
       })
     })
   }
-  function dismissTimeout() {
+  function dismissTimeout(closeFirst = false) {
+    const count = requests.length
+    const before = subscriptions
     check(service.setOption("ear_detection", "both"), "start change before timeout")
-    until(() => requests.length === 6, "write before timeout", () => {
-      service.deadline.triggered()
-      check(view.message === "Lost contact with Pods. Check the setting after reconnecting.", "report the lost write immediately")
+    until(() => requests.length === count + 1, "write before timeout", () => {
+      if (!closeFirst) {
+        service.deadline.triggered()
+        check(view.message === "Lost contact with Pods. Check the setting after reconnecting.", "report the lost write immediately")
+      }
       panel.close()
       panel.open()
+      if (closeFirst)
+        service.deadline.triggered()
       check(view.failed && view.message === "Pods did not respond in time.", "reopening shows only the current connection failure")
-      unload()
+      service.retry()
+      until(() => panel.device && subscriptions === before + 1, "recover from dismissed write", () => {
+        check(!view.message && requests.length === count + 1, "a dismissed write stays dismissed after reconnect")
+        if (closeFirst)
+          unload()
+        else
+          dismissTimeout(true)
+      })
     })
   }
   function unload() {

@@ -67,6 +67,9 @@ Panel {
   }
   Connections {
     target: PodsService
+    function onFailedChanged() {
+      root.audioError = false
+    }
     function onSettingMessageChanged() {
       if (PodsService.settingMessage)
         root.audioError = false
@@ -80,9 +83,10 @@ Panel {
     peer.call("shell", "summon", ["foamy.audio", "{}"], function (ok, output) {
       if (!root || !root.opened || root.popupGeneration !== generation)
         return
-      root.audioError = !ok || output !== "ok"
-      if (!root.audioError)
+      if (ok && output === "ok")
         root.close()
+      else
+        root.audioError = !!root.device
     })
   }
   onOpenedChanged: {
