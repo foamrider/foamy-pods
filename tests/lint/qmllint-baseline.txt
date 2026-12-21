@@ -1,0 +1,4 @@
+# qmllint findings accepted when the check was adopted. tests/validate.sh fails on any
+# finding not listed here. Regenerate with `tests/validate.sh --update-baseline qmllint`
+# only to drop fixed entries or after reviewing every added one; never to pass a check.
+PodsService.qml: import: Type PodsService not declared as singleton in qmldir but using pragma Singleton

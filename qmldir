@@ -1,0 +1,7 @@
+singleton PodsService 1.0 PodsService.qml
+Panel 1.0 Panel.qml
+PodsView 1.0 PodsView.qml
+BatteryHero 1.0 BatteryHero.qml
+PodDrawing 1.0 PodDrawing.qml
+ChoiceGroup 1.0 ChoiceGroup.qml
+AdaptiveLevel 1.0 AdaptiveLevel.qml
