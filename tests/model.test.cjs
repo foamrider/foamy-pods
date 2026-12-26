@@ -77,10 +77,12 @@ test("only an unambiguous Bluetooth playback device can receive audio", () => {
   assert.equal(bluetoothOutput([other], name, [{ ...paired, connected: false }, namesake]), null)
   assert.equal(bluetoothOutput([sink], name, [{ ...paired, paired: false }]), null)
   assert.equal(bluetoothOutput([sink], name, [{ ...paired, connected: false }]), null)
+  const malformed = { ...paired, address: "aa:bb:cc:dd:ee" }
+  assert.equal(bluetoothOutput([{ ...sink, name: "bluez_output.AA_BB_CC_DD_EE.1" }], name, [malformed]), null)
+  assert.equal(bluetoothOutput([sink], "", [{ ...paired, deviceName: "" }]), null)
   for (const device_name of [null, 1, " ", "bad\nname", "x".repeat(249)]) {
     const device = parse({ ...sample("pro"), device_name })
     assert.equal(device.outputName, "")
-    assert.equal(bluetoothOutput([{ ...sink, description: "" }], device.outputName, [paired]), null)
   }
 })
 
