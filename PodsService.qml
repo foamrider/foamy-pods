@@ -78,21 +78,37 @@ QtObject {
     onTriggered: service.attempts = 0
   }
   // Pods, BlueZ and PipeWire can report the connection in any order.
-  property bool outputPending: false
+  // null is idle. A retry excludes connections that stayed up while Pods
+  // was unavailable. A new Pods connection starts with no exclusions.
+  property var outputExclusions: null
   property var bluetoothDevices: Bluetooth.devices.values
   property var overriddenAddresses: []
+  property var requestedOutput: null
   readonly property var connectedAddresses: bluetoothDevices.filter(d => d?.connected && d.paired).map(d => d.address)
   readonly property var preferredOutput: Pipewire.preferredDefaultAudioSink
-  readonly property var candidate: outputPending && Pipewire.ready && device?.outputName ? Model.bluetoothOutput(Pipewire.nodes.values, device.outputName, bluetoothDevices, overriddenAddresses) : null
+  readonly property var candidate: {
+    if (outputExclusions === null || !Pipewire.ready || !device?.connected || !device.outputName)
+      return null
+    return Model.bluetoothOutput(Pipewire.nodes.values, device.outputName, bluetoothDevices, overriddenAddresses.concat(outputExclusions))
+  }
   // Quickshell resolves a saved preference before adding its node to the
   // model. Only a switch to an existing output is a new choice.
-  onPreferredOutputChanged: if (wanted && preferredOutput && Pipewire.ready && Pipewire.nodes.values.includes(preferredOutput)) {
-    outputPending = false
+  onPreferredOutputChanged: {
+    const requested = requestedOutput
+    requestedOutput = null
+    if (!wanted || !preferredOutput || preferredOutput === requested || !Pipewire.ready || !Pipewire.nodes.values.includes(preferredOutput))
+      return
+    if (device?.connected)
+      outputExclusions = null
     // The Bluetooth connection can outlive the Pods subscription.
     overriddenAddresses = connectedAddresses
   }
-  onConnectedAddressesChanged: if (overriddenAddresses.length)
-    overriddenAddresses = overriddenAddresses.filter(address => connectedAddresses.includes(address))
+  onConnectedAddressesChanged: {
+    if (overriddenAddresses.length)
+      overriddenAddresses = overriddenAddresses.filter(address => connectedAddresses.includes(address))
+    if (outputExclusions?.length)
+      outputExclusions = outputExclusions.filter(address => connectedAddresses.includes(address))
+  }
   onCandidateChanged: if (candidate)
     Qt.callLater(selectOutput)
 
@@ -101,9 +117,11 @@ QtObject {
     if (!candidate)
       return
     const sink = candidate
-    outputPending = false
-    if (sink !== preferredOutput)
+    outputExclusions = null
+    if (sink !== preferredOutput) {
+      requestedOutput = sink
       Pipewire.preferredDefaultAudioSink = sink
+    }
   }
   onWantedChanged: {
     if (wanted)
@@ -140,7 +158,8 @@ QtObject {
     channel.connected = true
   }
   function release() {
-    outputPending = false
+    if (device && outputExclusions === null)
+      outputExclusions = device.connected ? connectedAddresses : []
     deadline.stop()
     stable.stop()
     reconnect.stop()
@@ -154,6 +173,8 @@ QtObject {
   }
   function stop() {
     release()
+    requestedOutput = null
+    outputExclusions = null
     overriddenAddresses = []
     phase = PodsService.Idle
     attempts = 0
@@ -247,7 +268,7 @@ QtObject {
         return false
       if (device && device.connected !== next.connected) {
         dismissSetting()
-        outputPending = next.connected
+        outputExclusions = next.connected ? [] : null
       }
       device = next
     }
