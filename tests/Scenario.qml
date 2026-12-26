@@ -23,6 +23,7 @@ Item {
   property bool audioOpened: false
   property bool rejectAudio: false
   readonly property var speakers: Pipewire.nodes.values.find(node => node.name === "alsa_output.speakers")
+  readonly property var monitor: Pipewire.nodes.values.find(node => node.name === "alsa_output.monitor")
 
   TestEvent {
     id: keys
@@ -258,7 +259,7 @@ Item {
   }
   function connectOutput() {
     check(Pipewire.preferredDefaultAudioSink === speakers, "wait for the AirPods name")
-    Pipewire.preferredDefaultAudioSink = Pipewire.nodes.values.find(node => node.description === "Monitor")
+    Pipewire.preferredDefaultAudioSink = monitor
     until(() => Pipewire.preferredDefaultAudioSink?.description === "Monitor", "manual override while connecting", () => {
       Pipewire.preferredDefaultAudioSink = speakers
       until(() => Pipewire.preferredDefaultAudioSink === speakers, "return to speakers", () => {
@@ -272,7 +273,21 @@ Item {
     check(Pipewire.preferredDefaultAudioSink === speakers, "switching away and back cancels automatic selection")
     dataSet = Fixture.sample("disconnected")
     publish()
-    until(() => !view.connected, "disconnect after manual override", selectOutput)
+    until(() => !view.connected, "disconnect after manual override", overrideBeforePods)
+  }
+  function overrideBeforePods() {
+    Pipewire.preferredDefaultAudioSink = monitor
+    until(() => Pipewire.preferredDefaultAudioSink === monitor, "manual switch before Pods reports the connection", () => {
+      dataSet = Fixture.sample("basic")
+      dataSet.device_name = "Sam’s AirPods"
+      publish()
+      until(() => view.connected, "late Pods connection", () => {
+        check(Pipewire.preferredDefaultAudioSink === monitor, "a late Pods event respects the earlier manual choice")
+        dataSet = Fixture.sample("disconnected")
+        publish()
+        until(() => !view.connected, "disconnect before delayed output", selectOutput)
+      })
+    })
   }
   function selectOutput() {
     pair("00:11:22:33:44:66")
@@ -282,7 +297,11 @@ Item {
     until(() => view.connected, "connected before the new output", delayedOutput)
   }
   function delayedOutput() {
-    check(Pipewire.preferredDefaultAudioSink === speakers, "the old Bluetooth output with the same name stays unused")
+    check(Pipewire.preferredDefaultAudioSink === monitor, "the old Bluetooth output with the same name stays unused")
+    Pipewire.preferredDefaultAudioSink = null
+    until(() => !Pipewire.preferredDefaultAudioSink, "previous output unavailable", addOutput)
+  }
+  function addOutput() {
     console.log("FOAMY ADD OUTPUT")
     until(() => Pipewire.preferredDefaultAudioSink?.name === "bluez_output.00_11_22_33_44_66.1", "select the late output without a Pods update", () => {
       Pipewire.preferredDefaultAudioSink = speakers

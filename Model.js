@@ -133,20 +133,20 @@ function parse(s) {
 
 // Protocol 1 has no address. Include disconnected pairings when checking
 // names so an already connected namesake cannot win while BlueZ catches up.
-function pairedAddress(devices, name) {
+function pairedAddress(devices, name, overridden) {
   let match = null
   for (const device of devices) {
     if (!device?.paired || (device.deviceName !== name && device.name !== name)) continue
     if (match) return ""
     match = device
   }
-  if (!match?.connected || !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(match.address)) return ""
+  if (!match?.connected || overridden.includes(match.address) || !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(match.address)) return ""
   return match.address.replace(/:/g, "_").toUpperCase()
 }
 
-function bluetoothOutput(nodes, name, devices) {
+function bluetoothOutput(nodes, name, devices, overridden = []) {
   if (!name) return null
-  const address = pairedAddress(devices, name)
+  const address = pairedAddress(devices, name, overridden)
   if (!address) return null
   let match = null
   for (const node of nodes) {

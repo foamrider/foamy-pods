@@ -79,10 +79,21 @@ QtObject {
   }
   // Pods, BlueZ and PipeWire can report the connection in any order.
   property bool outputPending: false
-  property var bluetoothDevices: outputPending ? Bluetooth.devices.values : []
+  property var bluetoothDevices: Bluetooth.devices.values
+  property var overriddenAddresses: []
+  readonly property var connectedAddresses: bluetoothDevices.filter(d => d?.connected && d.paired).map(d => d.address)
   readonly property var preferredOutput: Pipewire.preferredDefaultAudioSink
-  readonly property var candidate: outputPending && device?.outputName ? Model.bluetoothOutput(Pipewire.nodes.values, device.outputName, bluetoothDevices) : null
-  onPreferredOutputChanged: outputPending = false
+  readonly property var candidate: outputPending && device?.outputName ? Model.bluetoothOutput(Pipewire.nodes.values, device.outputName, bluetoothDevices, overriddenAddresses) : null
+  // A missing output can mean an unplug. Only a new choice cancels the switch.
+  onPreferredOutputChanged: if (preferredOutput) {
+    outputPending = false
+    // BlueZ can connect before the Pods event. Remember choices only for
+    // devices already connected at that point, until they disconnect.
+    if (device && !device.connected)
+      overriddenAddresses = connectedAddresses
+  }
+  onConnectedAddressesChanged: if (overriddenAddresses.length)
+    overriddenAddresses = overriddenAddresses.filter(address => connectedAddresses.includes(address))
   onCandidateChanged: if (candidate)
     Qt.callLater(selectOutput)
 
@@ -131,6 +142,7 @@ QtObject {
   }
   function release() {
     outputPending = false
+    overriddenAddresses = []
     deadline.stop()
     stable.stop()
     reconnect.stop()
@@ -237,6 +249,8 @@ QtObject {
       if (device && device.connected !== next.connected) {
         dismissSetting()
         outputPending = next.connected
+        if (!next.connected)
+          overriddenAddresses = []
       }
       device = next
     }
