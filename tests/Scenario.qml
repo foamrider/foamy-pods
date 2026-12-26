@@ -276,6 +276,8 @@ Item {
     until(() => !view.connected, "disconnect after manual override", overrideBeforePods)
   }
   function overrideBeforePods() {
+    service.bluetoothDevices = []
+    pair("00:11:22:33:44:55")
     Pipewire.preferredDefaultAudioSink = monitor
     until(() => Pipewire.preferredDefaultAudioSink === monitor, "manual switch before Pods reports the connection", () => {
       dataSet = Fixture.sample("basic")
@@ -299,7 +301,10 @@ Item {
   function delayedOutput() {
     check(Pipewire.preferredDefaultAudioSink === monitor, "the old Bluetooth output with the same name stays unused")
     Pipewire.preferredDefaultAudioSink = null
-    until(() => !Pipewire.preferredDefaultAudioSink, "previous output unavailable", addOutput)
+    until(() => !Pipewire.preferredDefaultAudioSink, "previous output unavailable", () => {
+      console.log("FOAMY RESTORE DOCK")
+      until(() => Pipewire.preferredDefaultAudioSink?.name === "alsa_output.dock", "saved output reappears", addOutput)
+    })
   }
   function addOutput() {
     console.log("FOAMY ADD OUTPUT")
@@ -327,11 +332,24 @@ Item {
     until(() => view.failed, "oversized frame rejected before newline", () => {
       check(!panel.device && !service.busy, "no stale device or pending request")
       check(view.message === "Pods sent too much data.", "show the service failure after Audio fails")
-      keys.keyClick(Qt.Key_R, Qt.NoModifier, -1)
-      until(() => panel.device && subscriptions === 2, "retry resubscribed", stall)
+      service.bluetoothDevices = []
+      pair("00:11:22:33:44:66")
+      Pipewire.preferredDefaultAudioSink = monitor
+      until(() => Pipewire.preferredDefaultAudioSink === monitor, "manual choice during daemon outage", retryOffline)
+    })
+  }
+  function retryOffline() {
+    const connected = dataSet
+    dataSet = Fixture.sample("disconnected")
+    keys.keyClick(Qt.Key_R, Qt.NoModifier, -1)
+    until(() => panel.device && subscriptions === 2, "retry resubscribed", () => {
+      dataSet = connected
+      publish()
+      until(() => view.connected, "connection after retry", stall)
     })
   }
   function stall() {
+    check(Pipewire.preferredDefaultAudioSink === monitor, "a choice during restart survives a late Pods connection")
     check(!view.message, "a successful retry clears the previous error")
     choose("ear_detection/both")
     until(() => requests.length === 3, "pause setting sent", () => {
@@ -404,7 +422,7 @@ Item {
     })
   }
   function lateRefusal() {
-    check(Pipewire.preferredDefaultAudioSink === speakers, "daemon restart preserves a manual output change")
+    check(Pipewire.preferredDefaultAudioSink === monitor, "daemon restart preserves a manual output change")
     check(!view.message, "a daemon restart clears old refusal and Audio errors")
     check(service.setOption("ear_detection", "both"), "start change before closing")
     until(() => requests.length === 5, "change pending", () => {
@@ -435,10 +453,22 @@ Item {
       until(() => panel.device && subscriptions === before + 1, "recover from dismissed write", () => {
         check(!view.message && requests.length === count + 1, "a dismissed write stays dismissed after reconnect")
         if (closeFirst)
-          unload()
+          reconnectSameDevice()
         else
           dismissTimeout(true)
       })
+    })
+  }
+  function reconnectSameDevice() {
+    service.bluetoothDevices = []
+    dataSet = Fixture.sample("disconnected")
+    publish()
+    until(() => !view.connected, "disconnect before reconnecting the same AirPods", () => {
+      pair("00:11:22:33:44:66")
+      dataSet = Fixture.sample("basic")
+      dataSet.device_name = "Sam’s AirPods"
+      publish()
+      until(() => Pipewire.preferredDefaultAudioSink?.name === "bluez_output.00_11_22_33_44_66.1", "reconnect expires the manual override", unload)
     })
   }
   function unload() {

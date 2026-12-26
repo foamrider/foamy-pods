@@ -54,6 +54,22 @@ ShellRoot {
 }
 """
 
+
+def add_output(env, name, description):
+    subprocess.run(
+        [
+            "/usr/bin/pw-cli",
+            "create-node",
+            "spa-node-factory",
+            "{ factory.name=support.null-audio-sink media.class=Audio/Sink object.linger=true "
+            f'node.name={name} node.description="{description}" }}',
+        ],
+        env=env,
+        check=True,
+        timeout=2,
+    )
+
+
 with harness.Run(harness.test_host(), SHELL, plugin=ROOT) as run:
     config = run.base / "outputs.conf"
     config.write_text(OUTPUTS)
@@ -65,19 +81,24 @@ with harness.Run(harness.test_host(), SHELL, plugin=ROOT) as run:
         if not harness.wait_for(socket.is_socket, 5, stop=lambda: server.exit_status() is not None):
             raise SystemExit("Private PipeWire did not start")
         run.start()
-        if run.wait_for_log("FOAMY ADD OUTPUT", timeout=10):
+        if run.wait_for_log("FOAMY RESTORE DOCK", timeout=10):
             subprocess.run(
                 [
-                    "/usr/bin/pw-cli",
-                    "create-node",
-                    "spa-node-factory",
-                    "{ factory.name=support.null-audio-sink media.class=Audio/Sink object.linger=true "
-                    'node.name=bluez_output.00_11_22_33_44_66.1 node.description="Sam’s AirPods" }',
+                    "/usr/bin/pw-metadata",
+                    "-n",
+                    "default",
+                    "0",
+                    "default.configured.audio.sink",
+                    '{"name":"alsa_output.dock"}',
+                    "Spa:String:JSON",
                 ],
                 env=run.env,
                 check=True,
                 timeout=2,
             )
+            add_output(run.env, "alsa_output.dock", "Dock")
+        if run.wait_for_log("FOAMY ADD OUTPUT", timeout=10):
+            add_output(run.env, "bluez_output.00_11_22_33_44_66.1", "Sam’s AirPods")
             run.wait(timeout=10)
         run.stop()
     if "FOAMY DONE" not in run.log or run.failures() or "Binding loop" in run.log or "Error:" in run.log:

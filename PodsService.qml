@@ -83,14 +83,13 @@ QtObject {
   property var overriddenAddresses: []
   readonly property var connectedAddresses: bluetoothDevices.filter(d => d?.connected && d.paired).map(d => d.address)
   readonly property var preferredOutput: Pipewire.preferredDefaultAudioSink
-  readonly property var candidate: outputPending && device?.outputName ? Model.bluetoothOutput(Pipewire.nodes.values, device.outputName, bluetoothDevices, overriddenAddresses) : null
-  // A missing output can mean an unplug. Only a new choice cancels the switch.
-  onPreferredOutputChanged: if (preferredOutput) {
+  readonly property var candidate: outputPending && Pipewire.ready && device?.outputName ? Model.bluetoothOutput(Pipewire.nodes.values, device.outputName, bluetoothDevices, overriddenAddresses) : null
+  // Quickshell resolves a saved preference before adding its node to the
+  // model. Only a switch to an existing output is a new choice.
+  onPreferredOutputChanged: if (wanted && preferredOutput && Pipewire.ready && Pipewire.nodes.values.includes(preferredOutput)) {
     outputPending = false
-    // BlueZ can connect before the Pods event. Remember choices only for
-    // devices already connected at that point, until they disconnect.
-    if (device && !device.connected)
-      overriddenAddresses = connectedAddresses
+    // The Bluetooth connection can outlive the Pods subscription.
+    overriddenAddresses = connectedAddresses
   }
   onConnectedAddressesChanged: if (overriddenAddresses.length)
     overriddenAddresses = overriddenAddresses.filter(address => connectedAddresses.includes(address))
@@ -142,7 +141,6 @@ QtObject {
   }
   function release() {
     outputPending = false
-    overriddenAddresses = []
     deadline.stop()
     stable.stop()
     reconnect.stop()
@@ -156,6 +154,7 @@ QtObject {
   }
   function stop() {
     release()
+    overriddenAddresses = []
     phase = PodsService.Idle
     attempts = 0
     problem = ""
@@ -249,8 +248,6 @@ QtObject {
       if (device && device.connected !== next.connected) {
         dismissSetting()
         outputPending = next.connected
-        if (!next.connected)
-          overriddenAddresses = []
       }
       device = next
     }
