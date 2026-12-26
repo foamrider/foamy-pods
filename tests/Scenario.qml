@@ -486,7 +486,19 @@ Item {
       service.bluetoothDevices = service.bluetoothDevices.slice(1)
       dataSet.device_name = "Other AirPods"
       service.retry()
-      until(() => Pipewire.preferredDefaultAudioSink?.name === "bluez_output.00_11_22_33_44_55.1", "automatic output does not block another pair on recovery", unresolvedPair)
+      until(() => Pipewire.preferredDefaultAudioSink?.name === "bluez_output.00_11_22_33_44_55.1", "automatic output does not block another pair on recovery", recoverOtherPair)
+    })
+  }
+  function recoverOtherPair() {
+    client.connected = false
+    until(() => service.failed, "daemon stops before switching pairs", () => {
+      service.bluetoothDevices = []
+      dataSet.device_name = "Sam’s AirPods"
+      service.retry()
+      until(() => panel.device?.connected, "new pair reported before its address", () => {
+        Pipewire.preferredDefaultAudioSink = monitor
+        until(() => Pipewire.preferredDefaultAudioSink === monitor, "manual choice after recovery", () => resolvePair(monitor, unresolvedPair))
+      })
     })
   }
   function unresolvedPair() {
@@ -506,17 +518,17 @@ Item {
       Pipewire.preferredDefaultAudioSink = speakers
       until(() => Pipewire.preferredDefaultAudioSink === speakers, "manual choice while the address is unknown", () => {
         service.retry()
-        until(() => panel.device?.connected, "connected snapshot after manual choice", resolvePair)
+        until(() => panel.device?.connected, "connected snapshot after manual choice", () => resolvePair(speakers, unload))
       })
     })
   }
-  function resolvePair() {
+  function resolvePair(expected, next) {
     service.bluetoothDevices = [paired("00:11:22:33:44:66")]
     dataSet.left.level = 45
     publish()
     until(() => !panel.low, "update after late address", () => {
-      check(Pipewire.preferredDefaultAudioSink === speakers, "manual choice survives interruption before Bluetooth resolves")
-      unload()
+      check(Pipewire.preferredDefaultAudioSink === expected, "manual choice survives interruption before Bluetooth resolves")
+      next()
     })
   }
   function unload() {

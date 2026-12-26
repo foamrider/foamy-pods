@@ -277,7 +277,7 @@ QtObject {
         routing = PodsService.Offline
       else if (routing === PodsService.Startup)
         routing = PodsService.PreserveOutput
-      else if (routing === PodsService.Offline)
+      else if (routing === PodsService.Offline || (!device && routing === PodsService.Following))
         routing = PodsService.AwaitingAddress
       device = next
     }
