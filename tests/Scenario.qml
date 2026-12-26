@@ -87,11 +87,14 @@ Item {
         Qt.quit()
     }, label)
   }
-  function publish() {
-    client.write(JSON.stringify({
+  function stateEvent() {
+    return JSON.stringify({
       event: "state",
       state: dataSet
-    }) + "\n")
+    }) + "\n"
+  }
+  function publish() {
+    client.write(stateEvent())
     client.flush()
   }
   function moveTo(key) {
@@ -476,7 +479,9 @@ Item {
       service.bluetoothDevices = [paired("00:11:22:33:44:66"), paired("00:11:22:33:44:55", "Other AirPods")]
       dataSet = Fixture.sample("basic")
       dataSet.device_name = "Sam’s AirPods"
-      publish()
+      // Queue the old output disappearing just before PipeWire acknowledges the switch.
+      service.read(stateEvent())
+      Pipewire.preferredDefaultAudioSink = null
       until(() => Pipewire.preferredDefaultAudioSink?.name === "bluez_output.00_11_22_33_44_66.1", "reconnect expires the manual override", otherPair)
     })
   }

@@ -107,9 +107,11 @@ QtObject {
   // Quickshell resolves a saved preference before adding its node to the
   // model. Only a switch to an existing output is a new choice.
   onPreferredOutputChanged: {
+    if (!wanted || !preferredOutput || !Pipewire.ready || !Pipewire.nodes.values.includes(preferredOutput))
+      return
     const requested = requestedOutput
     requestedOutput = null
-    if (!wanted || !preferredOutput || preferredOutput === requested || !Pipewire.ready || !Pipewire.nodes.values.includes(preferredOutput))
+    if (preferredOutput === requested)
       return
     if (routing === PodsService.AwaitingAddress)
       routing = PodsService.PreserveOutput
@@ -126,10 +128,9 @@ QtObject {
       return
     const sink = candidate
     handledAddresses = handledAddresses.concat(outputAddress)
-    if (sink !== preferredOutput) {
-      requestedOutput = sink
+    requestedOutput = sink === preferredOutput ? null : sink
+    if (requestedOutput)
       Pipewire.preferredDefaultAudioSink = sink
-    }
   }
   onWantedChanged: {
     if (wanted)
