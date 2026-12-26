@@ -61,19 +61,19 @@ test("malformed status cannot reach the bar or enable a write", () => {
 
 test("only an unambiguous Bluetooth playback device can receive audio", () => {
   const name = "Sam’s AirPods"
-  const sink = { isSink: true, isStream: false, name: "bluez_output.00_11_22_33_44_55.1", description: name }
+  const sink = { isSink: true, isStream: false, name: "bluez_output.AA_BB_CC_DD_EE_FF.1", description: name }
   const other = { ...sink, name: "bluez_output.00_11_22_33_44_66.1" }
   const unrelated = [
     { ...other, description: name + " Max" }, { ...sink, isStream: true },
     { ...sink, isSink: false }, { ...sink, name: "alsa_output.speakers" }
   ]
-  const paired = { deviceName: name, address: "00:11:22:33:44:55", paired: true, connected: true }
+  const paired = { deviceName: name, address: "aa:bb:cc:dd:ee:ff", paired: true, connected: true }
   const namesake = { ...paired, address: "00:11:22:33:44:66" }
   assert.equal(bluetoothOutput([other], name, [paired]), null, "a pre-existing namesake cannot take playback")
   assert.equal(bluetoothOutput([...unrelated, sink], name, [paired]), sink)
   assert.equal(bluetoothOutput([sink], "Work: AirPods", [{ ...paired, name: "Work: AirPods" }]), sink)
-  assert.equal(bluetoothOutput([sink, { ...sink, name: "bluez_output.00_11_22_33_44_55.2" }], name, [paired]), null)
-  assert.equal(bluetoothOutput([sink, other], name, [paired, namesake]), null)
+  assert.equal(bluetoothOutput([sink, { ...sink, name: "bluez_output.AA_BB_CC_DD_EE_FF.2" }], name, [paired]), null)
+  assert.equal(bluetoothOutput([sink, other], name, [paired, { ...namesake, deviceName: "Other", name }]), null)
   assert.equal(bluetoothOutput([other], name, [{ ...paired, connected: false }, namesake]), null)
   assert.equal(bluetoothOutput([sink], name, [{ ...paired, paired: false }]), null)
   assert.equal(bluetoothOutput([sink], name, [{ ...paired, connected: false }]), null)
