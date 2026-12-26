@@ -133,24 +133,24 @@ function parse(s) {
 
 // Protocol 1 has no address. Include disconnected pairings when checking
 // names so an already connected namesake cannot win while BlueZ catches up.
-function pairedAddress(devices, name, overridden) {
+function pairedAddress(devices, name) {
+  if (!name) return ""
   let match = null
   for (const device of devices) {
     if (!device?.paired || (device.deviceName !== name && device.name !== name)) continue
     if (match) return ""
     match = device
   }
-  if (!match?.connected || overridden.includes(match.address) || !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(match.address)) return ""
-  return match.address.replace(/:/g, "_").toUpperCase()
+  if (!match?.connected || !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(match.address)) return ""
+  return match.address
 }
 
-function bluetoothOutput(nodes, name, devices, overridden = []) {
-  if (!name) return null
-  const address = pairedAddress(devices, name, overridden)
+function bluetoothOutput(nodes, address) {
   if (!address) return null
+  const prefix = "bluez_output." + address.replace(/:/g, "_").toUpperCase() + "."
   let match = null
   for (const node of nodes) {
-    if (!node?.isSink || node.isStream || !node.name.startsWith("bluez_output." + address + ".")) continue
+    if (!node?.isSink || node.isStream || !node.name.startsWith(prefix)) continue
     if (match) return null
     match = node
   }
@@ -170,4 +170,4 @@ function allows(device, key, value) {
   }
 }
 
-if (typeof module !== "undefined") module.exports = { fields, parse, allows, bluetoothOutput }
+if (typeof module !== "undefined") module.exports = { fields, parse, allows, pairedAddress, bluetoothOutput }

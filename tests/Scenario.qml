@@ -117,7 +117,7 @@ Item {
     }
   }
   function start() {
-    service.bluetoothDevices = [paired("00:11:22:33:44:55")]
+    service.bluetoothDevices = [paired("00:11:22:33:44:55", dataSet.device_name)]
     panels.model = 2
     until(() => service.failed, "missing daemon reported", () => {
       check(panel.visible && !panel.device, "missing service leaves a way to retry")
@@ -256,11 +256,13 @@ Item {
     })
   }
   function connectOutput() {
-    check(Pipewire.preferredDefaultAudioSink === speakers, "wait for the AirPods name")
+    service.bluetoothDevices = []
+    check(Pipewire.preferredDefaultAudioSink === speakers, "the first connected snapshot preserves the current output")
     Pipewire.preferredDefaultAudioSink = monitor
     until(() => Pipewire.preferredDefaultAudioSink?.description === "Monitor", "manual override while connecting", () => {
       Pipewire.preferredDefaultAudioSink = speakers
       until(() => Pipewire.preferredDefaultAudioSink === speakers, "return to speakers", () => {
+        service.bluetoothDevices = [paired("00:11:22:33:44:55")]
         dataSet.device_name = "Sam’s AirPods"
         publish()
         until(() => panel.device.outputName === dataSet.device_name, "late name after manual override", reconnectOutput)
@@ -268,12 +270,12 @@ Item {
     })
   }
   function reconnectOutput() {
-    check(Pipewire.preferredDefaultAudioSink === speakers, "switching away and back cancels automatic selection")
     dataSet = Fixture.sample("disconnected")
     publish()
     until(() => !view.connected, "disconnect after manual override", overrideBeforePods)
   }
   function overrideBeforePods() {
+    check(Pipewire.preferredDefaultAudioSink === speakers, "switching away and back cancels automatic selection")
     service.bluetoothDevices = []
     service.bluetoothDevices = [paired("00:11:22:33:44:55")]
     Pipewire.preferredDefaultAudioSink = monitor
@@ -479,14 +481,42 @@ Item {
     })
   }
   function otherPair() {
-    service.bluetoothDevices = service.bluetoothDevices.slice(1)
+    client.connected = false
+    until(() => service.failed, "daemon stops before the second pair is reported", () => {
+      service.bluetoothDevices = service.bluetoothDevices.slice(1)
+      dataSet.device_name = "Other AirPods"
+      service.retry()
+      until(() => Pipewire.preferredDefaultAudioSink?.name === "bluez_output.00_11_22_33_44_55.1", "automatic output does not block another pair on recovery", unresolvedPair)
+    })
+  }
+  function unresolvedPair() {
+    service.bluetoothDevices = []
     dataSet = Fixture.sample("disconnected")
     publish()
-    until(() => !view.connected, "first pair disconnects", () => {
+    until(() => !view.connected, "disconnect before an unresolved connection", () => {
       dataSet = Fixture.sample("basic")
-      dataSet.device_name = "Other AirPods"
+      dataSet.device_name = "Sam’s AirPods"
       publish()
-      until(() => Pipewire.preferredDefaultAudioSink?.name === "bluez_output.00_11_22_33_44_55.1", "automatic output does not block another pair", unload)
+      until(() => view.connected, "Pods connects before Bluetooth resolves", interruptPair)
+    })
+  }
+  function interruptPair() {
+    client.connected = false
+    until(() => service.failed, "daemon stops before Bluetooth resolves", () => {
+      Pipewire.preferredDefaultAudioSink = speakers
+      until(() => Pipewire.preferredDefaultAudioSink === speakers, "manual choice while the address is unknown", () => {
+        service.retry()
+        until(() => panel.device?.connected, "connected snapshot after manual choice", resolvePair)
+      })
+    })
+  }
+  function resolvePair() {
+    service.bluetoothDevices = [paired("00:11:22:33:44:66")]
+    dataSet.left.level = 45
+    publish()
+    until(() => !panel.low, "update after late address", () => {
+      check(Pipewire.preferredDefaultAudioSink === speakers, "manual choice survives interruption before Bluetooth resolves")
+      unload()
     })
   }
   function unload() {

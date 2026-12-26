@@ -77,19 +77,32 @@ QtObject {
     interval: 30000
     onTriggered: service.attempts = 0
   }
-  // Pods, BlueZ and PipeWire can report the connection in any order.
-  // null is idle. A retry excludes connections that stayed up while Pods
-  // was unavailable. A new Pods connection starts with no exclusions.
-  property var outputExclusions: null
+  // Pods may lose its subscription while the Bluetooth link stays up.
+  // Track each pairing until BlueZ reports it disconnected.
+  enum Routing {
+    Startup,
+    Offline,
+    AwaitingAddress,
+    PreserveOutput,
+    Following
+  }
+
+  property int routing: PodsService.Startup
   property var bluetoothDevices: Bluetooth.devices.values
-  property var overriddenAddresses: []
+  property var handledAddresses: []
   property var requestedOutput: null
   readonly property var connectedAddresses: bluetoothDevices.filter(d => d?.connected && d.paired).map(d => d.address)
+  readonly property string outputAddress: Model.pairedAddress(bluetoothDevices, device?.outputName)
   readonly property var preferredOutput: Pipewire.preferredDefaultAudioSink
   readonly property var candidate: {
-    if (outputExclusions === null || !Pipewire.ready || !device?.connected || !device.outputName)
+    if (routing !== PodsService.Following || !Pipewire.ready || !outputAddress || handledAddresses.includes(outputAddress))
       return null
-    return Model.bluetoothOutput(Pipewire.nodes.values, device.outputName, bluetoothDevices, overriddenAddresses.concat(outputExclusions))
+    return Model.bluetoothOutput(Pipewire.nodes.values, outputAddress)
+  }
+  onOutputAddressChanged: if (outputAddress) {
+    if (routing === PodsService.PreserveOutput && !handledAddresses.includes(outputAddress))
+      handledAddresses = handledAddresses.concat(outputAddress)
+    routing = PodsService.Following
   }
   // Quickshell resolves a saved preference before adding its node to the
   // model. Only a switch to an existing output is a new choice.
@@ -98,17 +111,12 @@ QtObject {
     requestedOutput = null
     if (!wanted || !preferredOutput || preferredOutput === requested || !Pipewire.ready || !Pipewire.nodes.values.includes(preferredOutput))
       return
-    if (device?.connected)
-      outputExclusions = null
-    // The Bluetooth connection can outlive the Pods subscription.
-    overriddenAddresses = connectedAddresses
+    if (routing === PodsService.AwaitingAddress)
+      routing = PodsService.PreserveOutput
+    handledAddresses = connectedAddresses
   }
-  onConnectedAddressesChanged: {
-    if (overriddenAddresses.length)
-      overriddenAddresses = overriddenAddresses.filter(address => connectedAddresses.includes(address))
-    if (outputExclusions?.length)
-      outputExclusions = outputExclusions.filter(address => connectedAddresses.includes(address))
-  }
+  onConnectedAddressesChanged: if (handledAddresses.length)
+    handledAddresses = handledAddresses.filter(address => connectedAddresses.includes(address))
   onCandidateChanged: if (candidate)
     Qt.callLater(selectOutput)
 
@@ -117,7 +125,7 @@ QtObject {
     if (!candidate)
       return
     const sink = candidate
-    outputExclusions = null
+    handledAddresses = handledAddresses.concat(outputAddress)
     if (sink !== preferredOutput) {
       requestedOutput = sink
       Pipewire.preferredDefaultAudioSink = sink
@@ -158,8 +166,6 @@ QtObject {
     channel.connected = true
   }
   function release() {
-    if (device && outputExclusions === null)
-      outputExclusions = device.connected ? connectedAddresses : []
     deadline.stop()
     stable.stop()
     reconnect.stop()
@@ -174,8 +180,7 @@ QtObject {
   function stop() {
     release()
     requestedOutput = null
-    outputExclusions = null
-    overriddenAddresses = []
+    routing = PodsService.Startup
     phase = PodsService.Idle
     attempts = 0
     problem = ""
@@ -266,10 +271,14 @@ QtObject {
       const next = Model.parse(reply.state)
       if (!next)
         return false
-      if (device && device.connected !== next.connected) {
+      if (device && device.connected !== next.connected)
         dismissSetting()
-        outputExclusions = next.connected ? [] : null
-      }
+      if (!next.connected)
+        routing = PodsService.Offline
+      else if (routing === PodsService.Startup)
+        routing = PodsService.PreserveOutput
+      else if (routing === PodsService.Offline)
+        routing = PodsService.AwaitingAddress
       device = next
     }
     if (reply.event)

@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict")
 const test = require("node:test")
 const { sample } = require("../preview/Fixture.js")
-const { parse, allows, fields, bluetoothOutput } = require("../Model.js")
+const { parse, allows, fields, pairedAddress, bluetoothOutput } = require("../Model.js")
 const { frame, decode } = require("../Protocol.js")
 
 test("A3063 offers only reported modes and only allows adaptive adjustments in Adaptive", () => {
@@ -69,17 +69,17 @@ test("only an unambiguous Bluetooth playback device can receive audio", () => {
   ]
   const paired = { deviceName: name, address: "aa:bb:cc:dd:ee:ff", paired: true, connected: true }
   const namesake = { ...paired, address: "00:11:22:33:44:66" }
-  assert.equal(bluetoothOutput([other], name, [paired]), null, "a pre-existing namesake cannot take playback")
-  assert.equal(bluetoothOutput([...unrelated, sink], name, [paired]), sink)
-  assert.equal(bluetoothOutput([sink], "Work: AirPods", [{ ...paired, name: "Work: AirPods" }]), sink)
-  assert.equal(bluetoothOutput([sink, { ...sink, name: "bluez_output.AA_BB_CC_DD_EE_FF.2" }], name, [paired]), null)
-  assert.equal(bluetoothOutput([sink, other], name, [paired, { ...namesake, deviceName: "Other", name }]), null)
-  assert.equal(bluetoothOutput([other], name, [{ ...paired, connected: false }, namesake]), null)
-  assert.equal(bluetoothOutput([sink], name, [{ ...paired, paired: false }]), null)
-  assert.equal(bluetoothOutput([sink], name, [{ ...paired, connected: false }]), null)
-  const malformed = { ...paired, address: "aa:bb:cc:dd:ee" }
-  assert.equal(bluetoothOutput([{ ...sink, name: "bluez_output.AA_BB_CC_DD_EE.1" }], name, [malformed]), null)
-  assert.equal(bluetoothOutput([sink], "", [{ ...paired, deviceName: "" }]), null)
+  const address = pairedAddress([paired], name)
+  assert.equal(bluetoothOutput([other], address), null, "a pre-existing namesake cannot take playback")
+  assert.equal(bluetoothOutput([...unrelated, sink], address), sink)
+  assert.equal(bluetoothOutput([sink, { ...sink, name: "bluez_output.AA_BB_CC_DD_EE_FF.2" }], address), null)
+  assert.equal(pairedAddress([{ ...paired, name: "Work: AirPods" }], "Work: AirPods"), paired.address)
+  assert.equal(pairedAddress([paired, { ...namesake, deviceName: "Other", name }], name), "")
+  assert.equal(pairedAddress([{ ...paired, connected: false }, namesake], name), "")
+  assert.equal(pairedAddress([{ ...paired, paired: false }], name), "")
+  assert.equal(pairedAddress([{ ...paired, connected: false }], name), "")
+  assert.equal(pairedAddress([{ ...paired, address: "aa:bb:cc:dd:ee" }], name), "")
+  assert.equal(pairedAddress([{ ...paired, deviceName: "" }], ""), "")
   for (const device_name of [null, 1, " ", "bad\nname", "x".repeat(249)]) {
     const device = parse({ ...sample("pro"), device_name })
     assert.equal(device.outputName, "")
