@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,6 +22,8 @@ context.modules = [
 context.objects = [
  { factory = spa-node-factory args = { factory.name = support.null-audio-sink
      media.class = Audio/Sink node.name = alsa_output.speakers node.description = "Speakers" } }
+ { factory = spa-node-factory args = { factory.name = support.null-audio-sink
+     media.class = Audio/Sink node.name = alsa_output.monitor node.description = "Monitor" } }
  { factory = spa-node-factory args = { factory.name = support.null-audio-sink
      media.class = Audio/Sink node.name = bluez_output.00_11_22_33_44_55.1 node.description = "Sam’s AirPods" } }
  { factory = metadata args = { metadata.name = default metadata.values = [
@@ -61,8 +64,23 @@ with harness.Run(harness.test_host(), SHELL, plugin=ROOT) as run:
     with hostenv.ProcessGroup(["/usr/bin/pipewire", "-c", config.name], env=env) as server:
         if not harness.wait_for(socket.is_socket, 5, stop=lambda: server.exit_status() is not None):
             raise SystemExit("Private PipeWire did not start")
-        run.run(timeout=15)
-    if not run.ok or "Binding loop" in run.log or "Error:" in run.log:
+        run.start()
+        if run.wait_for_log("FOAMY ADD OUTPUT", timeout=10):
+            subprocess.run(
+                [
+                    "/usr/bin/pw-cli",
+                    "create-node",
+                    "spa-node-factory",
+                    "{ factory.name=support.null-audio-sink media.class=Audio/Sink object.linger=true "
+                    'node.name=bluez_output.00_11_22_33_44_66.1 node.description="Sam’s AirPods" }',
+                ],
+                env=run.env,
+                check=True,
+                timeout=2,
+            )
+            run.wait(timeout=10)
+        run.stop()
+    if "FOAMY DONE" not in run.log or run.failures() or "Binding loop" in run.log or "Error:" in run.log:
         print(run.log[-4000:])
         raise SystemExit(1)
     print("PASS Foamy Pods offscreen on Omarchy", run.host_name)

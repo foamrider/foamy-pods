@@ -34,9 +34,10 @@ Bluetooth configuration.
 - Use arrows or **H J K L** to move, **Enter** or **Space** to select,
   **Esc** to go back or close, and **Tab** to switch panels. In Adaptive
   mode, use left and right on the slider to adjust the level.
-- When AirPods connect, Foamy Pods waits up to five seconds for a single
-  Bluetooth output with the same name and selects it. You can switch away
-  until the next connection. Reloading the bar does not change the output.
+- When AirPods connect, Foamy Pods matches their name to one paired
+  Bluetooth device and selects its output by address. If two paired devices
+  share that name, choose the output manually. A manual choice lasts until
+  the next connection, including when the bar reloads.
 - The speaker opens Foamy Audio for output and input selection. The
   microphone preference in Foamy Pods changes the service's capture policy.
   **Always** keeps the uplink active while worn. **Off** removes the input.

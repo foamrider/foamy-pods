@@ -2,6 +2,7 @@ pragma Singleton
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
+import Quickshell.Bluetooth
 import Quickshell.Io
 import Quickshell.Services.Pipewire
 import "kit"
@@ -76,37 +77,23 @@ QtObject {
     interval: 30000
     onTriggered: service.attempts = 0
   }
-  // The Bluetooth output and the Pods name can arrive in either order.
-  // Only watch PipeWire during a new connection, never on a subscription snapshot.
-  readonly property Timer outputWindow: Timer {
-    id: output
-    interval: 5000
-    property string previous: ""
-    readonly property Connections watcher: Connections {
-      target: output.running ? Pipewire.nodes : null
-      function onValuesChanged() {
-        output.select()
-      }
-    }
-    function begin() {
-      previous = Pipewire.preferredDefaultAudioSink?.name ?? ""
-      restart()
-    }
-    function select() {
-      if (!running)
-        return
-      if ((Pipewire.preferredDefaultAudioSink?.name ?? "") !== previous) {
-        stop()
-        return
-      }
-      const sink = Model.bluetoothOutput(Pipewire.nodes.values, service.device.outputName)
-      if (!sink)
-        return
-      stop()
-      if (sink !== Pipewire.preferredDefaultAudioSink)
-        Pipewire.preferredDefaultAudioSink = sink
-    }
-    onTriggered: console.warn("Foamy Pods could not identify a unique Bluetooth output")
+  // Pods, BlueZ and PipeWire can report the connection in any order.
+  property bool outputPending: false
+  property var bluetoothDevices: outputPending ? Bluetooth.devices.values : []
+  readonly property var preferredOutput: Pipewire.preferredDefaultAudioSink
+  readonly property var candidate: outputPending && device?.outputName ? Model.bluetoothOutput(Pipewire.nodes.values, device.outputName, bluetoothDevices) : null
+  onPreferredOutputChanged: outputPending = false
+  onCandidateChanged: if (candidate)
+    Qt.callLater(selectOutput)
+
+  function selectOutput() {
+    // Recheck after queued disconnects or a manual change in the same turn.
+    if (!candidate)
+      return
+    const sink = candidate
+    outputPending = false
+    if (sink !== preferredOutput)
+      Pipewire.preferredDefaultAudioSink = sink
   }
   onWantedChanged: {
     if (wanted)
@@ -143,7 +130,7 @@ QtObject {
     channel.connected = true
   }
   function release() {
-    output.stop()
+    outputPending = false
     deadline.stop()
     stable.stop()
     reconnect.stop()
@@ -249,13 +236,9 @@ QtObject {
         return false
       if (device && device.connected !== next.connected) {
         dismissSetting()
-        if (next.connected)
-          output.begin()
-        else
-          output.stop()
+        outputPending = next.connected
       }
       device = next
-      output.select()
     }
     if (reply.event)
       return true

@@ -67,12 +67,18 @@ test("only an unambiguous Bluetooth playback device can receive audio", () => {
     { ...other, description: name + " Max" }, { ...sink, isStream: true },
     { ...sink, isSink: false }, { ...sink, name: "alsa_output.speakers" }
   ]
-  assert.equal(bluetoothOutput([...unrelated, sink], name), sink)
-  assert.equal(bluetoothOutput([sink, other], name), null)
+  const paired = { deviceName: name, address: "00:11:22:33:44:55", paired: true, connected: true }
+  const namesake = { ...paired, address: "00:11:22:33:44:66" }
+  assert.equal(bluetoothOutput([other], name, [paired]), null, "a pre-existing namesake cannot take playback")
+  assert.equal(bluetoothOutput([...unrelated, sink], name, [paired]), sink)
+  assert.equal(bluetoothOutput([sink, other], name, [paired, namesake]), null)
+  assert.equal(bluetoothOutput([other], name, [{ ...paired, connected: false }, namesake]), null)
+  assert.equal(bluetoothOutput([sink], name, [{ ...paired, paired: false }]), null)
+  assert.equal(bluetoothOutput([sink], name, [{ ...paired, connected: false }]), null)
   for (const device_name of [null, 1, " ", "bad\nname", "x".repeat(249)]) {
     const device = parse({ ...sample("pro"), device_name })
     assert.equal(device.outputName, "")
-    assert.equal(bluetoothOutput([{ ...sink, description: "" }], device.outputName), null)
+    assert.equal(bluetoothOutput([{ ...sink, description: "" }], device.outputName, [paired]), null)
   }
 })
 

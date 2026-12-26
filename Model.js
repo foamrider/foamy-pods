@@ -131,12 +131,26 @@ function parse(s) {
   })
 }
 
-// Protocol 1 has no Bluetooth address. Never guess between identical names.
-function bluetoothOutput(nodes, name) {
+// Protocol 1 has no address. Include disconnected pairings when checking
+// names so an already connected namesake cannot win while BlueZ catches up.
+function pairedAddress(devices, name) {
+  let match = null
+  for (const device of devices) {
+    if (!device?.paired || (device.deviceName !== name && device.name !== name)) continue
+    if (match) return ""
+    match = device
+  }
+  if (!match?.connected || !/^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$/i.test(match.address)) return ""
+  return match.address.replace(/:/g, "_").toUpperCase()
+}
+
+function bluetoothOutput(nodes, name, devices) {
   if (!name) return null
+  const address = pairedAddress(devices, name)
+  if (!address) return null
   let match = null
   for (const node of nodes) {
-    if (!node?.isSink || node.isStream || !node.name.startsWith("bluez_output.") || node.description !== name) continue
+    if (!node?.isSink || node.isStream || !node.name.startsWith("bluez_output." + address + ".")) continue
     if (match) return null
     match = node
   }
