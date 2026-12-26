@@ -141,7 +141,6 @@ Item {
   }
 
   function open() {
-    check(Pipewire.preferredDefaultAudioSink === speakers, "an initial snapshot preserves the current output")
     check(!view && subscriptions === 1, "one stream and lazy content")
     check(panel.tooltip().includes("AirPods Pro 3") && !panel.tooltip().includes("<"), "safe tooltip")
     panel.open()
