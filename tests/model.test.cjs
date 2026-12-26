@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict")
 const test = require("node:test")
 const { sample } = require("../preview/Fixture.js")
-const { parse, allows, fields } = require("../Model.js")
+const { parse, allows, fields, bluetoothOutput } = require("../Model.js")
 const { frame, decode } = require("../Protocol.js")
 
 test("A3063 offers only reported modes and only allows adaptive adjustments in Adaptive", () => {
@@ -57,6 +57,23 @@ test("malformed status cannot reach the bar or enable a write", () => {
     { left: { ...sample("pro").left, level: 101 } }, { adaptive_noise_level: -1 },
     { noise_mode: 1.5 }, { ear_detection_behavior: 3 }, { microphone: null }, { mic_dictation: ["streaming"] }
   ]) assert.equal(parse({ ...sample("pro"), ...patch }), null, JSON.stringify(patch))
+})
+
+test("only an unambiguous Bluetooth playback device can receive audio", () => {
+  const name = "Sam’s AirPods"
+  const sink = { isSink: true, isStream: false, name: "bluez_output.00_11_22_33_44_55.1", description: name }
+  const other = { ...sink, name: "bluez_output.00_11_22_33_44_66.1" }
+  const unrelated = [
+    { ...other, description: name + " Max" }, { ...sink, isStream: true },
+    { ...sink, isSink: false }, { ...sink, name: "alsa_output.speakers" }
+  ]
+  assert.equal(bluetoothOutput([...unrelated, sink], name), sink)
+  assert.equal(bluetoothOutput([sink, other], name), null)
+  for (const device_name of [null, 1, " ", "bad\nname", "x".repeat(249)]) {
+    const device = parse({ ...sample("pro"), device_name })
+    assert.equal(device.outputName, "")
+    assert.equal(bluetoothOutput([{ ...sink, description: "" }], device.outputName), null)
+  }
 })
 
 test("partial frames, multiple replies and floods", () => {

@@ -1,5 +1,4 @@
-// Only protocol 1 fields that drive the UI cross this boundary. In particular,
-// neither Bluetooth names nor daemon error text reach a host tooltip.
+// Neither Bluetooth names nor daemon error text reach a host tooltip.
 var fields = [
   { key: "hideWhenDisconnected", type: "boolean", label: "Hide when disconnected", defaultValue: true },
   { key: "showBattery", type: "boolean", label: "Show battery in the bar", defaultValue: false }
@@ -103,6 +102,11 @@ function microphoneTitle(s) {
   }
 }
 
+function outputName(name) {
+  if (typeof name !== "string" || name.length > 248 || !name.trim() || /[\u0000-\u001f\u007f]/.test(name)) return ""
+  return name
+}
+
 function parse(s) {
   if (!valid(s)) return null
   const power = charge(s)
@@ -110,6 +114,7 @@ function parse(s) {
   const choices = listening(s)
   const active = choices.find(m => m.value === modes[s.noise_mode].value)
   return Object.assign(power, {
+    outputName: s.connected ? outputName(s.device_name) : "",
     title: s.model_name || "AirPods",
     kind: s.is_headset ? "max" : s.is_pro_series ? "pro" : "buds",
     modes: choices,
@@ -126,6 +131,18 @@ function parse(s) {
   })
 }
 
+// Protocol 1 has no Bluetooth address. Never guess between identical names.
+function bluetoothOutput(nodes, name) {
+  if (!name) return null
+  let match = null
+  for (const node of nodes) {
+    if (!node?.isSink || node.isStream || !node.name.startsWith("bluez_output.") || node.description !== name) continue
+    if (match) return null
+    match = node
+  }
+  return match
+}
+
 function allows(device, key, value) {
   if (!device || !device.connected || typeof value !== "string") return false
   switch (key) {
@@ -139,4 +156,4 @@ function allows(device, key, value) {
   }
 }
 
-if (typeof module !== "undefined") module.exports = { fields, parse, allows }
+if (typeof module !== "undefined") module.exports = { fields, parse, allows, bluetoothOutput }

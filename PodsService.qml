@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Quickshell.Services.Pipewire
 import "kit"
 import "Model.js" as Model
 import "Protocol.js" as Protocol
@@ -75,6 +76,38 @@ QtObject {
     interval: 30000
     onTriggered: service.attempts = 0
   }
+  // The Bluetooth output and the Pods name can arrive in either order.
+  // Only watch PipeWire during a new connection, never on a subscription snapshot.
+  readonly property Timer outputWindow: Timer {
+    id: output
+    interval: 5000
+    property string previous: ""
+    readonly property Connections watcher: Connections {
+      target: output.running ? Pipewire.nodes : null
+      function onValuesChanged() {
+        output.select()
+      }
+    }
+    function begin() {
+      previous = Pipewire.preferredDefaultAudioSink?.name ?? ""
+      restart()
+    }
+    function select() {
+      if (!running)
+        return
+      if ((Pipewire.preferredDefaultAudioSink?.name ?? "") !== previous) {
+        stop()
+        return
+      }
+      const sink = Model.bluetoothOutput(Pipewire.nodes.values, service.device.outputName)
+      if (!sink)
+        return
+      stop()
+      if (sink !== Pipewire.preferredDefaultAudioSink)
+        Pipewire.preferredDefaultAudioSink = sink
+    }
+    onTriggered: console.warn("Foamy Pods could not identify a unique Bluetooth output")
+  }
   onWantedChanged: {
     if (wanted)
       start()
@@ -110,6 +143,7 @@ QtObject {
     channel.connected = true
   }
   function release() {
+    output.stop()
     deadline.stop()
     stable.stop()
     reconnect.stop()
@@ -213,9 +247,15 @@ QtObject {
       const next = Model.parse(reply.state)
       if (!next)
         return false
-      if (device && device.connected !== next.connected)
+      if (device && device.connected !== next.connected) {
         dismissSetting()
+        if (next.connected)
+          output.begin()
+        else
+          output.stop()
+      }
       device = next
+      output.select()
     }
     if (reply.event)
       return true

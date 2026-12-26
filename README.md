@@ -34,6 +34,9 @@ Bluetooth configuration.
 - Use arrows or **H J K L** to move, **Enter** or **Space** to select,
   **Esc** to go back or close, and **Tab** to switch panels. In Adaptive
   mode, use left and right on the slider to adjust the level.
+- When AirPods connect, Foamy Pods waits up to five seconds for a single
+  Bluetooth output with the same name and selects it. You can switch away
+  until the next connection. Reloading the bar does not change the output.
 - The speaker opens Foamy Audio for output and input selection. The
   microphone preference in Foamy Pods changes the service's capture policy.
   **Always** keeps the uplink active while worn. **Off** removes the input.
@@ -72,4 +75,5 @@ omarchy plugin enable foamy.pods --section right
 
 Run `tests/validate.sh` with foamy-kit beside this checkout or set
 `FOAMY_KIT`. The offscreen test uses a private runtime directory and fake
-Pods socket. It needs no Bluetooth hardware or running Pods service.
+Pods socket with a private PipeWire server. It needs no Bluetooth hardware
+or running Pods service.

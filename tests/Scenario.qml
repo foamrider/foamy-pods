@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtTest
 import Quickshell.Io
+import Quickshell.Services.Pipewire
 import ".." as Pods
 import "../preview/Fixture.js" as Fixture
 import "../kit"
@@ -21,6 +22,7 @@ Item {
   property var dataSet: Fixture.sample("pro")
   property bool audioOpened: false
   property bool rejectAudio: false
+  readonly property var speakers: Pipewire.nodes.values.find(node => node.name === "alsa_output.speakers")
 
   TestEvent {
     id: keys
@@ -103,6 +105,9 @@ Item {
   }
   Component.onCompleted: {
     dataSet.device_name = "<img src='file:///untrusted'>"
+    until(() => speakers && Pipewire.preferredDefaultAudioSink === speakers, "private speaker output", start)
+  }
+  function start() {
     panels.model = 2
     until(() => service.failed, "missing daemon reported", () => {
       check(panel.visible && !panel.device, "missing service leaves a way to retry")
@@ -125,6 +130,7 @@ Item {
   }
 
   function open() {
+    check(Pipewire.preferredDefaultAudioSink === speakers, "an initial snapshot preserves the current output")
     check(!view && subscriptions === 1, "one stream and lazy content")
     check(panel.tooltip().includes("AirPods Pro 3") && !panel.tooltip().includes("<"), "safe tooltip")
     panel.open()
@@ -237,10 +243,24 @@ Item {
       check(!view.stops.includes("conversation"), "no offline writes")
       dataSet = Fixture.sample("basic")
       publish()
-      until(() => panel.low && panel.showLevel, "low battery appears", missingAudio)
+      until(() => panel.low && panel.showLevel, "low battery appears", connectOutput)
+    })
+  }
+  function connectOutput() {
+    check(Pipewire.preferredDefaultAudioSink === speakers, "wait for the AirPods name")
+    dataSet.device_name = "Sam’s AirPods"
+    publish()
+    until(() => Pipewire.preferredDefaultAudioSink?.description === "Sam’s AirPods", "new connection selects the AirPods output", () => {
+      Pipewire.preferredDefaultAudioSink = speakers
+      until(() => Pipewire.preferredDefaultAudioSink === speakers, "manual output change", () => {
+        dataSet.left.level = 45
+        publish()
+        until(() => !panel.low, "battery update after switching away", missingAudio)
+      })
     })
   }
   function missingAudio() {
+    check(Pipewire.preferredDefaultAudioSink === speakers, "battery events preserve a manual output change")
     rejectAudio = true
     view.audioRequested()
     until(() => view.message === "Foamy Audio is unavailable.", "missing audio panel", corrupt)
@@ -331,6 +351,7 @@ Item {
     })
   }
   function lateRefusal() {
+    check(Pipewire.preferredDefaultAudioSink === speakers, "daemon restart preserves a manual output change")
     check(!view.message, "a daemon restart clears old refusal and Audio errors")
     check(service.setOption("ear_detection", "both"), "start change before closing")
     until(() => requests.length === 5, "change pending", () => {
